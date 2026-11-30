@@ -413,6 +413,27 @@ INNER JOIN tsgp_rol r
     ON r.codigo = asignaciones.codigo
 ON CONFLICT (id_usuario, id_rol) DO NOTHING;
 
+INSERT INTO tsgp_usuario (nombre, correo, es_activo) VALUES
+    ('Sofía Ramírez', 'sofia.ramirez@example.com', TRUE),
+    ('Andrés Torres', 'andres.torres@example.com', TRUE),
+    ('Valentina Castro', 'valentina.castro@example.com', TRUE)
+ON CONFLICT (correo) DO NOTHING;
+
+
+INSERT INTO tsgp_usuario_rol (id_usuario, id_rol)
+SELECT u.id_usuario, r.id_rol
+FROM (
+    VALUES
+        ('sofia.ramirez@example.com', 'juridica'),
+        ('andres.torres@example.com', 'licitaciones'),
+        ('valentina.castro@example.com', 'comite_central_extension')
+) AS asignaciones(correo, codigo)
+INNER JOIN tsgp_usuario u
+    ON u.correo = asignaciones.correo
+INNER JOIN tsgp_rol r
+    ON r.codigo = asignaciones.codigo
+ON CONFLICT (id_usuario, id_rol) DO NOTHING;
+
 
 INSERT INTO tsgp_tipo_documento (nombre, es_inmutable) VALUES
     ('propuesta', FALSE),

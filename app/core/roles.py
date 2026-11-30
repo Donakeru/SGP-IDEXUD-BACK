@@ -17,8 +17,8 @@ class RolCodigo(StrEnum):
     DIRECCION = "direccion"
     ASISTENTE_DIRECCION = "asistente_direccion"
     EQUIPO_MULTIDISCIPLINAR = "equipo_multidisciplinar"
-    # TODO(roles-futuros): agregar juridica, licitaciones y
-    # comite_central_extension cuando se definan sus permisos.
+    JURIDICA= "juridica"
+    LICITACIONES = "licitaciones"
 
 
 # Los cuatro roles que operan el sistema en esta fase.
