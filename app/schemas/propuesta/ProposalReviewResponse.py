@@ -37,8 +37,14 @@ class ProposalReviewItem(BaseModel):
     applicant_type: str | None = Field(alias="applicantType")
     contact_name: str | None = Field(alias="contactName")
     contact_email: str | None = Field(alias="contactEmail")
+    nit: str | None = None
+    # Cargo del contacto (tsgp_propuesta_solicitante.cargo_contacto).
+    role: str | None = None
+    phone: str | None = None
     proposal_type: str | None = Field(alias="proposalType")
     description: str | None
+    justification: str | None = None
+    start_date: str | None = Field(default=None, alias="startDate")
     submitted_at: str = Field(alias="submittedAt")
     status: str
     data_complete: bool = Field(alias="dataComplete")

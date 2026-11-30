@@ -669,9 +669,14 @@ class ProposalService:
             applicantType=solicitante.tipo_solicitante if solicitante else None,
             contactName=solicitante.nombre_contacto if solicitante else None,
             contactEmail=solicitante.correo_contacto if solicitante else None,
+            nit=solicitante.nit if solicitante else None,
+            role=solicitante.cargo_contacto if solicitante else None,
+            phone=solicitante.telefono_contacto if solicitante else None,
             # proposal_type todavía no se persiste en tsgp_propuesta.
             proposalType=None,
             description=propuesta.descripcion,
+            justification=propuesta.justificacion,
+            startDate=format_date(propuesta.fecha_inicio),
             submittedAt=format_date(propuesta.created_at),
             status=propuesta.estado.nombre,
             dataComplete=self._is_data_complete(
