@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.security import init_jwks_client
 from app.db import check_database_connection, close_database_connection
+from app.middleware.audit_middleware import AuditMiddleware
 from app.routers import list_router, proposal_router, user_router
 
 # Configuración de Logger
@@ -54,6 +55,11 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
+)
+
+app.add_middleware(
+    AuditMiddleware,
+    logs_directory=settings.audit_logs_root,
 )
 
 # Router principal con prefijo global

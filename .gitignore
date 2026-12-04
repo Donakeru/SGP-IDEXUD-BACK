@@ -32,6 +32,12 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Local uploaded files
+# Local uploaded files and audit logs
 storages/
+/logs/
+audit_*.log
+
+# Tool caches
+/.ruff_cache/
+
 docs/

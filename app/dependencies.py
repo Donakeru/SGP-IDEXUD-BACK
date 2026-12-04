@@ -11,7 +11,7 @@ través de ``require_any_role``), que siempre valida el token Bearer.
 import logging
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -48,6 +48,7 @@ __all__ = [
 
 
 def get_authenticated_user(
+    request: Request,
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,
         Depends(bearer_scheme),
@@ -58,7 +59,14 @@ def get_authenticated_user(
     claims = verify_token(extract_bearer_token(credentials))
 
     try:
-        return AuthService(db).resolve_user(claims)
+        usuario = AuthService(db).resolve_user(claims)
+        email = claims.get("email")
+        request.state.audit_user_email = (
+            email.strip().lower()
+            if isinstance(email, str) and email.strip()
+            else usuario.correo
+        )
+        return usuario
     except InvalidTokenSubjectError as exc:
         logger.warning("Token con claim sub inválido.")
         raise unauthorized() from exc

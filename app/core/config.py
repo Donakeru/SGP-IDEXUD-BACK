@@ -51,6 +51,9 @@ class Settings:
     storage_root: Path = field(
         default_factory=lambda: PROJECT_ROOT / (getenv("STORAGE_ROOT") or "storages")
     )
+    audit_logs_root: Path = field(
+        default_factory=lambda: PROJECT_ROOT / (getenv("AUDIT_LOGS_ROOT") or "logs")
+    )
     max_upload_size_mb: int = int(getenv("MAX_UPLOAD_SIZE_MB") or "10")
     app_subpath: str = field(
         default_factory=lambda: _normalize_subpath(getenv("APP_SUBPATH"))
