@@ -60,12 +60,9 @@ def get_authenticated_user(
 
     try:
         usuario = AuthService(db).resolve_user(claims)
-        email = claims.get("email")
-        request.state.audit_user_email = (
-            email.strip().lower()
-            if isinstance(email, str) and email.strip()
-            else usuario.correo
-        )
+        # Identidad para la auditoría: ids estables, no el correo (dato personal).
+        request.state.audit_user_id = usuario.id_usuario
+        request.state.audit_user_sub = str(claims.get("sub"))
         return usuario
     except InvalidTokenSubjectError as exc:
         logger.warning("Token con claim sub inválido.")
@@ -146,7 +143,7 @@ def require_any_role(*roles: RolCodigo):
 def ensure_review_role(principal: Principal, rol: str) -> None:
     """Valida el parámetro ``rol`` de la bandeja de revisión.
 
-    Debe ser uno de los cuatro códigos (422) y el principal debe tener ese rol o ser
+    Debe ser uno de los códigos de rol operativos (422) y el principal debe tener ese rol o ser
     administrador (403).
     """
     code = rol.strip().lower()

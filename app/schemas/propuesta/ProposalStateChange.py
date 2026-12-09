@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.limits import MAX_CLASSIFICATION_LENGTH, MAX_REASON_LENGTH
+
 
 class ProposalStateChangeRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -11,11 +13,11 @@ class ProposalStateChangeRequest(BaseModel):
     estado_destino: str = Field(
         alias="estadoDestino",
         min_length=1,
-        max_length=100,
+        max_length=MAX_CLASSIFICATION_LENGTH,
     )
     # El autor es siempre el usuario autenticado. Los campos extra (por ejemplo un
     # idUsuario que aún envíe el front) se ignoran: no usar extra="forbid".
-    motivo: str | None = Field(default=None, max_length=1000)
+    motivo: str | None = Field(default=None, max_length=MAX_REASON_LENGTH)
 
 
 class ProposalStateChangeResponse(BaseModel):

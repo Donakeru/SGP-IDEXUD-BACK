@@ -11,6 +11,9 @@ os.environ.setdefault("DB_NAME", "test")
 
 # Settings exige las variables de Keycloak al importarse. Son valores ficticios: las
 # pruebas reemplazan la autenticación con dependency_overrides y no llaman a Keycloak.
+# ENVIRONMENT por defecto es production (exige https en Keycloak y CORS_ORIGINS);
+# las pruebas se ejecutan como entorno de desarrollo.
+os.environ.setdefault("ENVIRONMENT", "development")
 os.environ.setdefault("KEYCLOAK_URL", "http://keycloak.test")
 os.environ.setdefault("KEYCLOAK_REALM", "test")
 os.environ.setdefault("KEYCLOAK_AUDIENCE", "test")

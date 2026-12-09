@@ -23,7 +23,10 @@ bearer_scheme = HTTPBearer(auto_error=False)
 UNAUTHORIZED_DETAIL = "Token ausente, inválido o expirado"
 AUTH_UNAVAILABLE_DETAIL = "Servicio de autenticación no disponible"
 TOKEN_LEEWAY_SECONDS = 30
-JWKS_TIMEOUT_SECONDS = 10
+# Tipo de token aceptado: los tokens de acceso de Keycloak llevan typ="Bearer"; los de
+# ID ("ID"), refresco ("Refresh") y offline ("Offline") no sirven como Bearer.
+ACCESS_TOKEN_TYPE = "Bearer"
+MAX_LOGGED_TYPE_LENGTH = 20
 
 _jwks_client: PyJWKClient | None = None
 
@@ -37,7 +40,9 @@ def init_jwks_client() -> None:
     _jwks_client = PyJWKClient(
         settings.keycloak_jwks_url,
         cache_jwk_set=True,
-        timeout=JWKS_TIMEOUT_SECONDS,
+        # KEYCLOAK_JWKS_TIMEOUT_SECONDS (3 s por defecto): la consulta es bloqueante y
+        # corre en un hilo del servidor, así que no debe esperar mucho a Keycloak.
+        timeout=settings.keycloak_jwks_timeout_seconds,
     )
 
 
@@ -85,11 +90,31 @@ def _check_audience(payload: dict[str, Any]) -> None:
         raise jwt.InvalidAudienceError("Audience o azp no coincide")
 
 
+def _check_token_type(payload: dict[str, Any]) -> None:
+    """Solo se aceptan tokens de acceso (typ="Bearer"); si no, 401 genérico.
+
+    El log guarda el tipo recibido (acotado y sin saltos de línea), nunca el token.
+    """
+    token_type = payload.get("typ")
+    if token_type == ACCESS_TOKEN_TYPE:
+        return
+
+    received = repr(token_type)[:MAX_LOGGED_TYPE_LENGTH]
+    logger.warning("Token rechazado: typ=%s", received)
+    raise unauthorized()
+
+
 def verify_token(token: str) -> dict[str, Any]:
-    """Valida firma RS256, iss, exp, sub y audiencia. Devuelve los claims.
+    """Valida firma RS256, iss, exp, sub, audiencia y typ. Devuelve los claims.
 
     Responde 401 genérico si el token no es válido y 503 si el JWKS no responde.
     """
+    payload = _decode_token(token)
+    _check_token_type(payload)
+    return payload
+
+
+def _decode_token(token: str) -> dict[str, Any]:
     try:
         signing_key = get_jwks_client().get_signing_key_from_jwt(token)
         payload = jwt.decode(

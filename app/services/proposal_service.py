@@ -33,6 +33,8 @@ from app.core.exceptions import (
     ProposalNotFoundError,
     ProposalStateNotFoundError,
     TransitionForbiddenError,
+    PrivacyNotAcceptedError,
+    TooManyFilesError,
     UnsupportedReviewRoleError,
 )
 from app.core.transitions import roles_for_transition
@@ -62,7 +64,7 @@ from app.schemas.propuesta import (
     ProposalReviewHistory,
     ProposalReviewItem,
 )
-from app.services.storage_service import StorageService, StoredFile
+from app.services.storage_service import StorageService, StoredFile, UploadBudget
 from app.utils import (
     as_utc_datetime,
     format_date,
@@ -154,14 +156,31 @@ class ProposalService:
     ) -> Propuesta:
         """Registra propuesta, solicitante y archivos en una transacción.
 
-        Los datos ``proposal_type`` todavía no se guardan porque la tabla de
-        propuestas aún no tiene una columna para ese valor.
+        ``proposal_type`` se guarda en ``tsgp_propuesta.tipo_propuesta``. El cargo, el
+        teléfono y la justificación son opcionales: si no llegan se guarda una cadena
+        vacía porque sus columnas son NOT NULL.
 
         El autor del historial y de los documentos es ``author_user_id`` (el usuario
         autenticado) e ``id_propuesta_solicitante`` queda en nulo, porque los CHECK
         ``chk_he_autor`` y ``chk_doc_autor`` exigen exactamente un autor. La fila de
         solicitante se guarda igual con los datos del formulario.
+
+        Exige la aceptación de la política de tratamiento de datos y respeta los
+        límites de archivos por petición (cantidad y tamaño total). La fecha de
+        aceptación la pone el servidor al guardar el solicitante.
         """
+        if not data.privacy_accepted:
+            raise PrivacyNotAcceptedError(
+                "Debes aceptar la política de tratamiento de datos"
+            )
+
+        budget = UploadBudget.from_settings()
+        total_files = len(data.proposal_files) + len(data.faculty_files)
+        if total_files > budget.max_files:
+            raise TooManyFilesError(
+                f"Se permiten como máximo {budget.max_files} archivos por petición."
+            )
+
         estado = self.estado_repository.get_by_name(
             EstadoPropuestaNombre.REGISTRADO.value
         )
@@ -182,6 +201,7 @@ class ProposalService:
                 "nombre": data.title,
                 "descripcion": data.description,
                 "justificacion": data.justification,
+                "tipo_propuesta": data.proposal_type,
                 "fecha_inicio": as_utc_datetime(data.start_date),
             }
         )
@@ -229,6 +249,7 @@ class ProposalService:
                 id_propuesta=propuesta.id_propuesta,
                 id_usuario=author_user_id,
                 tipo_documento=proposal_document_type,
+                budget=budget,
             )
             self._register_files(
                 files=data.faculty_files,
@@ -237,6 +258,7 @@ class ProposalService:
                 id_propuesta=propuesta.id_propuesta,
                 id_usuario=author_user_id,
                 tipo_documento=faculty_document_type,
+                budget=budget,
             )
 
             self.db.commit()
@@ -265,11 +287,13 @@ class ProposalService:
         id_propuesta: int,
         tipo_documento: TipoDocumento,
         id_usuario: int,
+        budget: UploadBudget,
     ) -> None:
         for upload in files:
             stored_file = self.storage_service.save_upload(
                 upload=upload,
                 uuid_expediente=uuid_expediente,
+                budget=budget,
             )
             stored_files.append(stored_file)
 
@@ -323,6 +347,7 @@ class ProposalService:
             stored_file = self.storage_service.save_upload(
                 upload=upload,
                 uuid_expediente=uuid_expediente,
+                budget=UploadBudget.from_settings(),
             )
             stored_files.append(stored_file)
 
@@ -472,8 +497,16 @@ class ProposalService:
             motivo=clean_reason,
         )
 
-    def list_review(self, rol: str) -> list[ProposalReviewItem]:
-        """Devuelve la bandeja de revisión correspondiente al rol."""
+    def list_review(
+        self,
+        rol: str,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[ProposalReviewItem]:
+        """Devuelve la bandeja de revisión correspondiente al rol.
+
+        ``limit`` y ``offset`` paginan el resultado (más recientes primero).
+        """
         role_code = rol.strip().lower()
         state_names = self.REVIEW_STATES_BY_ROLE.get(role_code)
         if state_names is None:
@@ -483,6 +516,8 @@ class ProposalService:
 
         proposals = self.propuesta_repository.get_all_for_review(
             state_names=state_names,
+            limit=limit,
+            offset=offset,
         )
         return [self._to_review_item(proposal) for proposal in proposals]
 
@@ -670,12 +705,12 @@ class ProposalService:
             contactName=solicitante.nombre_contacto if solicitante else None,
             contactEmail=solicitante.correo_contacto if solicitante else None,
             nit=solicitante.nit if solicitante else None,
-            role=solicitante.cargo_contacto if solicitante else None,
-            phone=solicitante.telefono_contacto if solicitante else None,
-            # proposal_type todavía no se persiste en tsgp_propuesta.
-            proposalType=None,
+            # Cargo, teléfono y justificación son opcionales: vacío se responde como nulo.
+            role=(solicitante.cargo_contacto or None) if solicitante else None,
+            phone=(solicitante.telefono_contacto or None) if solicitante else None,
+            proposalType=propuesta.tipo_propuesta,
             description=propuesta.descripcion,
-            justification=propuesta.justificacion,
+            justification=propuesta.justificacion or None,
             startDate=format_date(propuesta.fecha_inicio),
             submittedAt=format_date(propuesta.created_at),
             status=propuesta.estado.nombre,
@@ -725,12 +760,10 @@ class ProposalService:
         required_values = (
             propuesta.nombre,
             propuesta.descripcion,
-            propuesta.justificacion,
             propuesta.fecha_inicio,
             solicitante.tipo_solicitante,
             solicitante.nombre_contacto,
             solicitante.correo_contacto,
-            solicitante.telefono_contacto,
         )
         return all(value is not None and value != "" for value in required_values) and bool(
             proposal_documents

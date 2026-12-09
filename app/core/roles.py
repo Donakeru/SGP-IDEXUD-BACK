@@ -21,5 +21,8 @@ class RolCodigo(StrEnum):
     LICITACIONES = "licitaciones"
 
 
-# Los cuatro roles que operan el sistema en esta fase.
+# Los seis roles que operan el sistema: administrador, direccion,
+# asistente_direccion, equipo_multidisciplinar, juridica y licitaciones.
+# Todos pasan los endpoints de "cualquier rol operativo". Pendiente de confirmar con el
+# negocio si juridica y licitaciones deben ver todas las propuestas (SEC-04).
 ROLES_OPERATIVOS: tuple[RolCodigo, ...] = tuple(RolCodigo)

@@ -12,8 +12,12 @@ from app.core.config import settings
 from app.core.exceptions import (
     DocumentNotFoundError,
     InvalidUploadError,
+    TooManyFilesError,
     UploadTooLargeError,
+    UploadTotalTooLargeError,
 )
+from app.core.limits import MAX_ORIGINAL_FILENAME_LENGTH
+from app.utils.file_utils import truncate_filename
 
 # Prefijo con el que se guarda ruta_archivo en la base de datos.
 STORAGE_PATH_PREFIX = "storages"
@@ -27,6 +31,42 @@ MIME_EXTENSIONS = {
 }
 
 ALLOWED_UPLOAD_MIME_TYPES = frozenset(MIME_EXTENSIONS)
+
+
+@dataclass
+class UploadBudget:
+    """Cupo de una petición: cantidad de archivos y bytes totales.
+
+    Se comparte entre todos los archivos de la misma petición y se consume mientras
+    se copian, así un excedente se detecta sin esperar a terminar de guardar.
+    """
+
+    max_files: int
+    max_total_bytes: int
+    files: int = 0
+    total_bytes: int = 0
+
+    @classmethod
+    def from_settings(cls) -> "UploadBudget":
+        return cls(
+            max_files=settings.max_files_per_request,
+            max_total_bytes=settings.max_total_upload_bytes,
+        )
+
+    def start_file(self) -> None:
+        if self.files >= self.max_files:
+            raise TooManyFilesError(
+                f"Se permiten como máximo {self.max_files} archivos por petición."
+            )
+        self.files += 1
+
+    def add_bytes(self, size: int) -> None:
+        self.total_bytes += size
+        if self.total_bytes > self.max_total_bytes:
+            raise UploadTotalTooLargeError(
+                "El tamaño total de los archivos supera el máximo permitido de "
+                f"{self.max_total_bytes // (1024 * 1024)} MB por petición."
+            )
 
 
 @dataclass(frozen=True)
@@ -56,9 +96,20 @@ class StorageService:
         directory.mkdir(parents=True, exist_ok=True)
         return directory
 
-    def save_upload(self, upload: UploadFile, uuid_expediente: UUID) -> StoredFile:
-        """Guarda únicamente PDF o imágenes dentro del límite configurado."""
+    def save_upload(
+        self,
+        upload: UploadFile,
+        uuid_expediente: UUID,
+        budget: UploadBudget | None = None,
+    ) -> StoredFile:
+        """Guarda únicamente PDF o imágenes dentro de los límites configurados.
+
+        Con ``budget`` se aplican además los topes de cantidad y de tamaño total de
+        la petición.
+        """
         mime_type = self._validate_upload(upload)
+        if budget is not None:
+            budget.start_file()
         uuid_archivo = uuid4()
         extension = MIME_EXTENSIONS[mime_type]
         stored_name = f"{uuid_archivo}{extension}"
@@ -71,7 +122,9 @@ class StorageService:
 
         final_path = expedition_directory / stored_name
         temporary_path = expedition_directory / f".{uuid_archivo}.tmp"
-        original_name = upload.filename or str(uuid_archivo)
+        original_name = truncate_filename(
+            upload.filename or str(uuid_archivo), MAX_ORIGINAL_FILENAME_LENGTH
+        )
         file_hash = sha256()
         file_size = 0
         max_size = getattr(settings, "max_upload_size_bytes", 10 * 1024 * 1024)
@@ -83,6 +136,7 @@ class StorageService:
                     target,
                     file_hash,
                     max_size=max_size,
+                    budget=budget,
                 )
             temporary_path.replace(final_path)
         except Exception:
@@ -189,10 +243,13 @@ class StorageService:
         target: BinaryIO,
         file_hash,
         max_size: int,
+        budget: UploadBudget | None = None,
     ) -> int:
         total_size = 0
         while chunk := source.read(self.CHUNK_SIZE):
             total_size += len(chunk)
+            if budget is not None:
+                budget.add_bytes(len(chunk))
             if total_size > max_size:
                 raise UploadTooLargeError(
                     f"El archivo supera el máximo permitido de {max_size // (1024 * 1024)} MB."

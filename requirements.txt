@@ -1,19 +1,17 @@
-# Capa de Aplicación Backend
-fastapi>=0.100.0
-uvicorn[standard]>=0.23.0
-pydantic>=2.4.0
+# Dependencias directas fijadas con == a las versiones probadas (fecha del pin: 2026-12-08).
+# TODO: generar requirements con hashes (pip-compile --generate-hashes / pip install --require-hashes)
+#       y ejecutar pip-audit en CI para detectar CVE en dependencias.
+# Nota: el Dockerfile usa Python 3.12 y el entorno local 3.13; verificar la instalacion en la imagen.
 
-
-# Capa de Datos (ORM y Migraciones)
-sqlalchemy>=2.0.0
-alembic>=1.12.0
-
-
+# Capa de Aplicacion Backend
+fastapi==0.162.2
+uvicorn[standard]==0.54.0
+pydantic==2.14.3
+# Capa de Datos (ORM)
+sqlalchemy==2.1.8
 # Driver de Base de Datos para PostgreSQL 15
-psycopg[binary]>=3.1.0
-python-dotenv>=1.0.0
-python-multipart>=0.0.9
-
-
-# Autenticación Keycloak (validación de tokens JWT/OIDC)
-pyjwt[crypto]>=2.8.0
+psycopg[binary]==3.3.8
+python-dotenv==1.2.4
+python-multipart==0.0.33
+# Autenticacion Keycloak (validacion de tokens JWT/OIDC). Mantener PyJWT >= 2.15.1
+pyjwt[crypto]==2.15.1

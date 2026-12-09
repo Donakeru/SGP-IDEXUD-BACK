@@ -19,12 +19,15 @@ from app.core.exceptions import (
     InvalidProposalTransitionError,
     InvalidTransitionActorError,
     InvalidUploadError,
+    PrivacyNotAcceptedError,
     ProposalNotFoundError,
     ProposalStateNotFoundError,
+    TooManyFilesError,
     TransitionForbiddenError,
     UnsupportedReviewRoleError,
     UploadTooLargeError,
 )
+from app.core.errors import internal_error_detail
 from app.dependencies import (
     ensure_review_role,
     get_db,
@@ -47,9 +50,13 @@ from app.services.proposal_service import ProposalService
 
 router = APIRouter(prefix="/proposal", tags=["proposal"])
 
-# Cualquiera de los cuatro roles operativos.
+# Cualquiera de los seis roles operativos (ver core/roles.py).
 any_role = require_any_role(*ROLES_OPERATIVOS)
 only_equipo_multidisciplinar = require_any_role(RolCodigo.EQUIPO_MULTIDISCIPLINAR)
+
+# Paginación de la bandeja de revisión.
+REVIEW_DEFAULT_LIMIT = 200
+REVIEW_MAX_LIMIT = 500
 
 
 @router.get("/review", response_model=list[ProposalReviewItem])
@@ -59,6 +66,13 @@ def review_proposals(
         min_length=1,
         description="Código del rol de la bandeja de revisión.",
     ),
+    limit: int = Query(
+        default=REVIEW_DEFAULT_LIMIT,
+        ge=1,
+        le=REVIEW_MAX_LIMIT,
+        description="Máximo de propuestas a devolver (más recientes primero).",
+    ),
+    offset: int = Query(default=0, ge=0, description="Propuestas a omitir."),
     principal: Principal = Depends(any_role),
     db: Session = Depends(get_db),
 ) -> list[ProposalReviewItem]:
@@ -66,7 +80,7 @@ def review_proposals(
     # El rol debe ser válido y pertenecer al usuario (o ser administrador).
     ensure_review_role(principal, rol)
     try:
-        return ProposalService(db).list_review(rol=rol)
+        return ProposalService(db).list_review(rol=rol, limit=limit, offset=offset)
     except UnsupportedReviewRoleError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -159,7 +173,7 @@ def upload_proposal_document(
     uuid_expediente: UUID,
     file: UploadFile = File(...),
     tipo_documento: str = Form(..., alias="tipoDocumento"),
-    # Los cuatro roles pueden adjuntar documentos: las revisiones se respaldan con
+    # Todos los roles operativos pueden adjuntar documentos: las revisiones se respaldan con
     # uno o varios archivos.
     principal: Principal = Depends(any_role),
     db: Session = Depends(get_db),
@@ -182,6 +196,11 @@ def upload_proposal_document(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+    except TooManyFilesError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     except UploadTooLargeError as exc:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -193,9 +212,10 @@ def upload_proposal_document(
             detail=str(exc),
         ) from exc
     except ConfigurationError as exc:
+        # Error de configuración del servidor: el detalle va al log, no al cliente.
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail=internal_error_detail(exc),
         ) from exc
 
 
@@ -248,9 +268,10 @@ def change_proposal_status(
             detail=str(exc),
         ) from exc
     except ConfigurationError as exc:
+        # Error de configuración del servidor: el detalle va al log, no al cliente.
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail=internal_error_detail(exc),
         ) from exc
 
     return ProposalStateChangeResponse(
@@ -328,6 +349,16 @@ def create_new_proposal(
             data=data,
             author_user_id=principal.id_usuario,
         )
+    except PrivacyNotAcceptedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except TooManyFilesError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     except UploadTooLargeError as exc:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -339,9 +370,10 @@ def create_new_proposal(
             detail=str(exc),
         ) from exc
     except ConfigurationError as exc:
+        # Error de configuración del servidor: el detalle va al log, no al cliente.
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail=internal_error_detail(exc),
         ) from exc
 
     return ProposalResponse(

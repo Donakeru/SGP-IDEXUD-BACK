@@ -75,3 +75,15 @@ class UserResolutionError(Exception):
 
 class TransitionForbiddenError(Exception):
     """El rol del usuario no puede ejecutar una transición de estado válida."""
+
+
+class UploadTotalTooLargeError(UploadTooLargeError):
+    """Los archivos de una petición superan el tamaño total máximo configurado."""
+
+
+class TooManyFilesError(Exception):
+    """La petición trae más archivos que el máximo configurado."""
+
+
+class PrivacyNotAcceptedError(Exception):
+    """No se aceptó la política de tratamiento de datos personales."""

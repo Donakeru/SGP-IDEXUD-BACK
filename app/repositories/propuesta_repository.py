@@ -100,8 +100,15 @@ class PropuestaRepository:
     def get_all_for_review(
         self,
         state_names: Sequence[str] | None = None,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> list[Propuesta]:
-        """Obtiene propuestas de revisión con sus relaciones precargadas."""
+        """Obtiene propuestas de revisión con sus relaciones precargadas.
+
+        ``limit`` y ``offset`` paginan sobre el orden más reciente primero. Las
+        relaciones de colección se cargan con consultas aparte (selectinload), así
+        que el límite se aplica a propuestas y no a filas combinadas.
+        """
         statement = select(Propuesta)
         if state_names is not None:
             if not state_names:
@@ -130,4 +137,8 @@ class PropuestaRepository:
             Propuesta.created_at.desc(),
             Propuesta.id_propuesta.desc(),
         )
+        if offset:
+            statement = statement.offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
         return list(self.db.scalars(statement).unique().all())

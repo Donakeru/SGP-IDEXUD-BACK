@@ -147,6 +147,7 @@ CREATE TABLE tsgp_propuesta (
     nombre TEXT NOT NULL,
     descripcion TEXT,
     justificacion TEXT NOT NULL,
+    tipo_propuesta TEXT,
     fecha_inicio TIMESTAMPTZ NOT NULL,
     fecha_fin TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

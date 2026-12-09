@@ -1,0 +1,22 @@
+# Secretos y entornos locales (el ejemplo sí se conserva)
+.env*
+!.env.example
+
+# Control de versiones y herramientas
+.git
+.kiro
+.pytest_cache
+.ruff_cache
+
+# Entornos virtuales y caché de Python
+venv
+.venv
+__pycache__
+*.pyc
+
+# Datos locales: documentos subidos y registros de auditoría
+storages
+logs
+
+# Documentación y especificaciones locales
+docs

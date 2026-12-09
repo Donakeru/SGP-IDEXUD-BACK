@@ -51,6 +51,8 @@ class Propuesta(Base):
     nombre: Mapped[str] = mapped_column(Text, nullable=False)
     descripcion: Mapped[str | None] = mapped_column(Text)
     justificacion: Mapped[str] = mapped_column(Text, nullable=False)
+    # Nulo en las propuestas registradas antes de existir la columna.
+    tipo_propuesta: Mapped[str | None] = mapped_column(Text)
     fecha_inicio: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     fecha_fin: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
